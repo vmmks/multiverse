@@ -1,0 +1,85 @@
+Performing Streamed Install
+Success
+PASS com.vmmks.multiverse runs
+Performing Streamed Install
+Success
+PASS com.vmmks.multiverse.mv1 runs
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+package:com.v2ray.ang
+package:com.v2ray.ang.mv2
+package:com.v2ray.ang.mv1
+PASS com.v2ray.ang runs
+PASS com.v2ray.ang.mv1 runs
+PASS com.v2ray.ang.mv2 runs
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+
+com.vmmks.multiverse.DeviceCloneTest:.
+
+Time: 37.502
+
+OK (1 test)
+
+
+total 70252
+-rw-r--r-- 1 runner runner 71928289 Dec  8 19:47 base.apk
+-rw-r--r-- 1 runner runner     7078 Dec  8 19:47 icon-render.png
+total 56
+drwxr-xr-x 2 runner runner 4096 Dec  8 19:47 .
+drwxr-xr-x 3 runner runner 4096 Dec  8 19:47 ..
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic0.png
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic1.png
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic2.png
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic3.png
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic4.png
+-rw-r--r-- 1 runner runner 7078 Jan  1  1980 ic5.png
+package: name='com.v2ray.ang.dev' versionCode='4000755' versionName='2.3.15' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+application-icon-160:'res/mv/ic0.png'
+application-icon-240:'res/mv/ic1.png'
+application-icon-320:'res/mv/ic2.png'
+application-icon-480:'res/mv/ic3.png'
+application-icon-640:'res/mv/ic5.png'
+application: label='Device Clone' icon='res/mv/ic0.png' banner='res/aC.png'
+launchable-activity: name='com.v2ray.ang.ui.main.MainActivity'  label='' icon=''
+leanback-launchable-activity: name='com.v2ray.ang.ui.main.MainActivity'  label='' icon='' banner=''
+    resource 0x7f0e0001 mipmap/ic_banner_foreground
+      (xhdpi) (file) res/wb1.png type=PNG
+    resource 0x7f0e0002 mipmap/ic_launcher
+      (mdpi) (file) res/mv/ic0.png type=PNG
+      (hdpi) (file) res/mv/ic1.png type=PNG
+      (xhdpi) (file) res/mv/ic2.png type=PNG
+      (xxhdpi) (file) res/mv/ic3.png type=PNG
+      (xxxhdpi) (file) res/mv/ic4.png type=PNG
+      (xxxhdpi-v26) (file) res/mv/ic5.png type=PNG
+    resource 0x7f0e0003 mipmap/ic_launcher_foreground
+      (mdpi) (file) res/QZ.png type=PNG
+      (hdpi) (file) res/zr.png type=PNG
+      (xhdpi) (file) res/Em.png type=PNG
+      (xxhdpi) (file) res/Lf.png type=PNG
+      (xxxhdpi) (file) res/as.png type=PNG
+    resource 0x7f0e0004 mipmap/ic_launcher_round
+      (mdpi) (file) res/zR.png type=PNG
+      (xhdpi) (file) res/wb.png type=PNG
+      (xxhdpi) (file) res/fO.png type=PNG
+      (xxxhdpi) (file) res/Gc.png type=PNG
+      (xxxhdpi-v26) (file) res/0K.xml type=XML
+  type plurals id=0f entryCount=2
+    resource 0x7f0f0000 plurals/title_update_asset_count
+      () (plurals) size=2
+        one="Updated %1$d asset file"
+        other="Updated %1$d asset files"
+      (fa) (plurals) size=2
+        one="%1$d فایل منبع به‌روزرسانی شد"
+Success
+PASS com.v2ray.ang.dev runs
+OK (1 test)
+
+
+com.v2ray.ang.dev drawable=android.graphics.drawable.BitmapDrawable 192x192 icon=0x7f0e0002 file=res/mv/ic0.png bytes=7078 decoded=192x192 cfg=ARGB_8888 alpha=true px=ff000000com.v2ray.ang.mv1 drawable=android.graphics.drawable.BitmapDrawable 192x192 icon=0x7f0e0002 file=res/mv/ic0.png bytes=593 decoded=192x192 cfg=ARGB_8888 alpha=true px=ff1d9e75com.v2ray.ang.mv2 drawable=android.graphics.drawable.AdaptiveIconDrawable 72x72 icon=0x7f0e0002 file=res/BW.xml bytes=548 decoded=nullxnull cfg=null alpha=null px=nullcom.v2ray.ang drawable=android.graphics.drawable.AdaptiveIconDrawable 72x72 icon=0x7f0e0002 file=res/BW.xml bytes=548 decoded=nullxnull cfg=null alpha=null px=nullcom.vmmks.multiverse.mv1 drawable=android.graphics.drawable.BitmapDrawable 192x192 icon=0x7f050006 file=res/mv/ic0.png bytes=593 decoded=192x192 cfg=ARGB_8888 alpha=true px=ff1d9e75com.vmmks.multiverse drawable=android.graphics.drawable.AdaptiveIconDrawable 72x72 icon=0x7f050006 file=res/drawable-anydpi-v26/ic_launcher.xml bytes=448 decoded=nullxnull cfg=null alpha=null px=nullRESULT fail=0
