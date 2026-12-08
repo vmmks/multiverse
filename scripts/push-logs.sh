@@ -3,7 +3,7 @@
 set -u
 name="$1"; status="$2"
 dir=$(mktemp -d)
-cp ./*.log "$dir"/ 2>/dev/null || true
+cp ./*.log ./*.png "$dir"/ 2>/dev/null || true
 echo "status=$status run=$GITHUB_RUN_ID sha=$GITHUB_SHA" > "$dir/STATUS"
 cd "$dir" && git init -q && git checkout -q -b logs && git add -A \
   && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "logs $GITHUB_RUN_ID $status" \
