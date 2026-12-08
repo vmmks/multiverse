@@ -16,7 +16,7 @@
 - Max 10 clones per source app.
 - Clone signing key generated on device, exportable, backup is password-encrypted (PBKDF2WithHmacSHA1 + AES/GCM).
 - STORED entries 4-byte aligned, STORED `.so` 16384-aligned; `resources.arsc` always STORED.
-- Launcher label "Multiverse"; UI in Persian (RTL, default) and English (LTR), switchable in settings; dark theme default, launcher icon = design A (three offset rounded cards, `#26215C` / `#534AB7` / `#7F77DD` / `#CECBF6`).
+- Launcher label "Multiverse"; UI in Persian (RTL) and English (LTR), switchable in settings, default = device language (fa → Persian, anything else → English); dark theme default, launcher icon = design A (three offset rounded cards, `#26215C` / `#534AB7` / `#7F77DD` / `#CECBF6`).
 - Badge: circle with the number centered, top-left of the clone icon, numbers 1–99.
 
 ## Builder calls (deviations from spec, recorded)
