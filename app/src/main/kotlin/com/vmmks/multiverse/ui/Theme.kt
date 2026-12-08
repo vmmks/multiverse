@@ -2,6 +2,7 @@ package com.vmmks.multiverse.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -105,6 +106,11 @@ fun MultiverseTheme(dark: Boolean, lang: String, content: @Composable () -> Unit
         LocalStrings provides strings,
         LocalLayoutDirection provides if (strings.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = typography, content = content)
+        val scheme = if (dark) DarkColors else LightColors
+        // Screens sit on a transparent background, so give text the theme color explicitly
+        // (otherwise it falls back to black, unreadable in dark mode).
+        MaterialTheme(colorScheme = scheme, typography = typography) {
+            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        }
     }
 }

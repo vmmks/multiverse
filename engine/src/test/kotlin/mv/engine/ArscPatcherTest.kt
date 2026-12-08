@@ -106,7 +106,20 @@ class ArscPatcherTest {
             assertEquals(mode, "hello", gp[4])
             assertEquals(mode, "com.v2ray.ang.mv3", pkgName(r.bytes))
             assertEquals(mode, r.bytes.size, r.bytes.i32(4))
+            assertEquals(mode, listOf(480, 640, 0), typeDensities(r.bytes))
         }
+    }
+
+    /** Density of each type chunk, in order. */
+    private fun typeDensities(b: ByteArray): List<Int> {
+        val pk = 12 + b.i32(12 + 4)
+        val out = ArrayList<Int>()
+        var c = pk + b.u16(pk + 2)
+        while (c < pk + b.i32(pk + 4)) {
+            if (b.u16(c) == 0x0201) out.add(b.u16(c + 34))
+            c += b.i32(c + 4)
+        }
+        return out
     }
 
     @Test fun noIconsLeavesPathsAlone() {
@@ -114,5 +127,6 @@ class ArscPatcherTest {
         assertEquals(emptyList<String>(), r.iconPaths)
         assertEquals("res/mipmap-xxhdpi/ic_launcher.png", patchedPool(r.bytes)[0])
         assertEquals("a.b", pkgName(r.bytes))
+        assertEquals(listOf(480, 0xFFFE, 0), typeDensities(r.bytes))
     }
 }

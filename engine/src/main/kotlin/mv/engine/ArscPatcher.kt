@@ -21,6 +21,12 @@ object ArscPatcher {
     private const val TYPE_STRING = 0x03
     private const val TYPE_DYNAMIC_REFERENCE = 0x07
 
+    /** Offset of ResTable_config.density inside a type chunk (header 20 bytes + 14 into the config). */
+    private const val DENSITY = 34
+    private const val DENSITY_ANY = 0xFFFE
+    /** Icons are rendered at 192 px, i.e. 48 dp at xxxhdpi. */
+    const val ICON_DENSITY = 640
+
     class Result(val bytes: ByteArray, val iconPaths: List<String>)
 
     fun patch(arsc: ByteArray, rule: PackageRule, iconIds: Set<Int>, iconPathPrefix: String = "res/mv/ic"): Result {
@@ -46,12 +52,16 @@ object ArscPatcher {
         val gp = requireNotNull(pool) { "resources table without string pool" }
 
         val iconIdx = LinkedHashSet<Int>()
+        val anyDensityChunks = HashSet<Int>()
         val visited = HashSet<Int>()
         fun collect(id: Int, depth: Int) {
             if (depth > 8 || !visited.add(id)) return
-            for ((type, data) in valuesOf(arsc, packages, id)) {
+            for ((type, data, chunk) in valuesOf(arsc, packages, id)) {
                 when (type) {
-                    TYPE_STRING -> if (data in 0 until gp.size) iconIdx.add(data)
+                    TYPE_STRING -> if (data in 0 until gp.size) {
+                        iconIdx.add(data)
+                        if (arsc.u16(chunk + DENSITY) == DENSITY_ANY) anyDensityChunks.add(chunk)
+                    }
                     TYPE_REFERENCE, TYPE_DYNAMIC_REFERENCE -> if (data != 0) collect(data, depth + 1)
                 }
             }
@@ -72,6 +82,9 @@ object ArscPatcher {
         for ((start, size) in others) {
             val chunk = arsc.copyOfRange(start, start + size)
             if (chunk.u16(0) == PACKAGE) renamePackage(chunk, rule)
+            // A PNG in an "anydpi" configuration is scaled as if its density were 65534 dpi (it shows
+            // as a 1x1 smear). Give those configurations the density the icon PNG is drawn for.
+            for (c in anyDensityChunks) if (c in start until start + size) chunk.put16(c - start + DENSITY, ICON_DENSITY)
             out.bytes(chunk)
         }
         out.set32(4, out.size)
@@ -91,11 +104,11 @@ object ArscPatcher {
     }
 
     /** All (dataType, data) values of resource [id] across every configuration. */
-    internal fun valuesOf(b: ByteArray, packages: List<Int>, id: Int): List<Pair<Int, Int>> {
+    internal fun valuesOf(b: ByteArray, packages: List<Int>, id: Int): List<Triple<Int, Int, Int>> {
         val pkgId = id ushr 24
         val typeId = (id ushr 16) and 0xFF
         val entry = id and 0xFFFF
-        val res = ArrayList<Pair<Int, Int>>()
+        val res = ArrayList<Triple<Int, Int, Int>>()
         for (pk in packages) {
             if (b.i32(pk + 8) != pkgId) continue
             val end = pk + b.i32(pk + 4)
@@ -103,7 +116,7 @@ object ArscPatcher {
             while (c + 8 <= end) {
                 val size = b.i32(c + 4)
                 if (size < 8 || c + size > end) break
-                if (b.u16(c) == TYPE && b.u8(c + 8) == typeId) entryValue(b, c, entry)?.let { res.add(it) }
+                if (b.u16(c) == TYPE && b.u8(c + 8) == typeId) entryValue(b, c, entry)?.let { res.add(Triple(it.first, it.second, c)) }
                 c += size
             }
         }
