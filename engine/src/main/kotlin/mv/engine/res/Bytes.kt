@@ -1,15 +1,15 @@
 package mv.engine.res
 
-internal fun ByteArray.u8(o: Int): Int = this[o].toInt() and 0xFF
-internal fun ByteArray.u16(o: Int): Int = (this[o].toInt() and 0xFF) or ((this[o + 1].toInt() and 0xFF) shl 8)
-internal fun ByteArray.i32(o: Int): Int = u16(o) or (u16(o + 2) shl 16)
+fun ByteArray.u8(o: Int): Int = this[o].toInt() and 0xFF
+fun ByteArray.u16(o: Int): Int = (this[o].toInt() and 0xFF) or ((this[o + 1].toInt() and 0xFF) shl 8)
+fun ByteArray.i32(o: Int): Int = u16(o) or (u16(o + 2) shl 16)
 
-internal fun ByteArray.put16(o: Int, v: Int) {
+fun ByteArray.put16(o: Int, v: Int) {
     this[o] = v.toByte()
     this[o + 1] = (v shr 8).toByte()
 }
 
-internal fun ByteArray.put32(o: Int, v: Int) {
+fun ByteArray.put32(o: Int, v: Int) {
     put16(o, v and 0xFFFF)
     put16(o + 2, v ushr 16)
 }
