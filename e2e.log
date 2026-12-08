@@ -1,0 +1,51 @@
+source: https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk
+READING 0%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 90%
+SIGNING 90%
+SIGNING 100%
+cloned com.v2ray.ang -> com.v2ray.ang.mv1
+/home/runner/work/multiverse/multiverse/clone1/base.apk
+package: name='com.v2ray.ang' versionCode='4000755' versionName='2.3.15' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+package: name='com.v2ray.ang.mv1' versionCode='4000755' versionName='2.3.15' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+application-label:'V2 Test'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+READING 0%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 80%
+PATCHING 90%
+SIGNING 90%
+SIGNING 100%
+cloned com.v2ray.ang -> com.v2ray.ang.mv2
+/home/runner/work/multiverse/multiverse/clone2/base.apk
+READING 0%
+SIGNING 90%
+SIGNING 100%
+cloned com.vmmks.multiverse -> com.vmmks.multiverse.mv1
+/home/runner/work/multiverse/multiverse/clone3/base.apk
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
