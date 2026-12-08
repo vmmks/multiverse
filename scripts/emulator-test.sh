@@ -50,6 +50,11 @@ for f in $(adb shell run-as com.vmmks.multiverse ls files/device-clone | tr -d '
   adb exec-out run-as com.vmmks.multiverse cat "files/device-clone/$f" > "devclone/$f"
 done
 ls -l devclone
+cp devclone/icon-render.png dev-render.png 2>/dev/null
+(cd devclone && unzip -o -q base.apk 'res/mv/*' 'AndroidManifest.xml' -d x 2>/dev/null; ls -la x/res/mv 2>/dev/null; cp x/res/mv/ic0.png ../dev-ic0.png 2>/dev/null)
+BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+$BT/aapt2 dump badging devclone/base.apk 2>&1 | grep -iE "icon|package:" | head
+$BT/aapt2 dump resources devclone/base.apk 2>&1 | grep -B2 -A12 "mipmap/ic_launcher" | head -60
 o=$(adb install-multiple devclone/*.apk 2>&1); echo "$o" | tail -2
 if echo "$o" | grep -q "^Success"; then launch $SRC.dev; else echo "FAIL device-built clone does not install"; fail=1; fi
 
