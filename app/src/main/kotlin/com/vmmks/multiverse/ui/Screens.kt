@@ -83,6 +83,9 @@ import com.vmmks.multiverse.MainViewModel
 import com.vmmks.multiverse.Screen
 import com.vmmks.multiverse.core.Apps
 import com.vmmks.multiverse.core.IconFactory
+import com.vmmks.multiverse.core.Installer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vmmks.multiverse.data.CloneRecord
 
 @Composable
@@ -97,6 +100,27 @@ fun MultiverseRoot(vm: MainViewModel) {
             if (vm.message == m) vm.message = null
         }
         BackHandler(enabled = vm.screen != Screen.Home) { vm.screen = Screen.Home }
+
+        // Built copies go to the phone's own installer, one at a time.
+        val installLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.onInstallerClosed() }
+        val confirmLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+        val job = vm.installQueue.firstOrNull()
+        LaunchedEffect(job) {
+            if (job == null) return@LaunchedEffect
+            if (job.files.size == 1) {
+                runCatching { installLauncher.launch(Installer.installIntent(ctx, job.files[0])) }
+                    .onFailure { vm.onInstallerFailed(it.message) }
+            } else {
+                val started = withContext(Dispatchers.IO) { Installer.commitSession(ctx, job.files, job.rec.clonePackage) }
+                if (!started) vm.onInstallerFailed(null)
+            }
+        }
+        LaunchedEffect(Unit) { Installer.confirmRequests.collect { runCatching { confirmLauncher.launch(it) } } }
+        LaunchedEffect(Unit) {
+            Installer.sessionDone.collect { pkg ->
+                if (vm.installQueue.firstOrNull()?.rec?.clonePackage == pkg) vm.onInstallerClosed()
+            }
+        }
         when (val sc = vm.screen) {
             Screen.Home -> HomeScreen(vm, snack)
             Screen.Picker -> PickerScreen(vm, snack)

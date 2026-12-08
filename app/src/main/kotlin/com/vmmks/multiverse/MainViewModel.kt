@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mv.engine.PackageRule
 import mv.engine.sign.KeyBackup
+import java.io.File
 import java.util.UUID
 
 sealed interface Screen {
@@ -35,6 +36,9 @@ sealed interface Screen {
     /** New copy of [source] (when [editId] is null) or edit of an existing record. */
     data class Editor(val source: String, val editId: String?) : Screen
 }
+
+/** A built copy waiting for the phone's installer. */
+data class InstallJob(val rec: CloneRecord, val files: List<File>, val version: Long, val queuedAt: Long)
 
 /** What the editor submits. */
 data class CloneDraft(
@@ -75,6 +79,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var message by mutableStateOf<String?>(null)
     var needInstallPermission by mutableStateOf(false)
+    /** Built copies handed to the system installer one after another. */
+    var installQueue by mutableStateOf<List<InstallJob>>(emptyList())
+        private set
     var showBackupPrompt by mutableStateOf(false)
 
     val s: Strings get() = stringsFor(lang)
@@ -90,6 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         viewModelScope.launch {
             val (list, inst, out) = withContext(Dispatchers.IO) {
+                // Copies installed from a newer build record the version they now have.
+                for (r in store.all()) {
+                    val v = Apps.versionCode(ctx, r.clonePackage) ?: continue
+                    if (v != r.sourceVersionCode) store.upsert(r.copy(sourceVersionCode = v))
+                }
                 val l = store.all()
                 Triple(l, l.map { it.clonePackage }.filter { Apps.isInstalled(ctx, it) }.toSet(), Updates.outdatedSources(ctx, l))
             }
@@ -174,43 +186,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (busy != null || recs.isEmpty()) return
         if (!Installer.canInstall(ctx)) { needInstallPermission = true; return }
         viewModelScope.launch {
-            var first = true
+            val jobs = ArrayList<InstallJob>()
             for (rec in recs) {
                 val version = Apps.versionCode(ctx, rec.sourcePackage)
                 if (version == null) { message = s.sourceMissing; break }
                 val files = try {
-                    withContext(Dispatchers.IO) {
-                        runner.build(rec) { st -> busy = stageText(st) }
-                    }
+                    withContext(Dispatchers.IO) { runner.build(rec) { st -> busy = stageText(st) } }
                 } catch (e: Throwable) {
-                    busy = null
                     message = s.buildFailed(e.message ?: e.javaClass.simpleName)
                     break
                 }
-                // Keep the old version until the install succeeds, so a cancelled update still shows "update".
-                val pending = rec.copy(sourceVersionCode = if (rec.sourceVersionCode == 0L) version else rec.sourceVersionCode)
-                withContext(Dispatchers.IO) { store.upsert(pending) }
-                if (first) { first = false; onFirstBuilt(); refresh() }
-                busy = s.stageInstalling
-                val result = Installer.install(ctx, files, rec.clonePackage)
-                busy = null
-                withContext(Dispatchers.IO) { runner.cleanup(rec) }
-                if (result.success) withContext(Dispatchers.IO) { store.upsert(rec.copy(sourceVersionCode = version)) }
-                message = when {
-                    result.success -> s.installed
-                    result.cancelled -> s.installCancelled
-                    result.conflict -> s.signatureMismatch
-                    else -> s.installFailed(result.message ?: result.status.toString())
-                }
-                if (result.success && !prefs.backupPrompted) {
-                    prefs.backupPrompted = true
-                    showBackupPrompt = true
-                }
-                refresh()
-                if (!result.success) break
+                withContext(Dispatchers.IO) { store.upsert(rec) }
+                jobs.add(InstallJob(rec, files, version, System.currentTimeMillis()))
+                if (jobs.size == 1) { onFirstBuilt(); refresh() }
             }
             busy = null
+            installQueue = installQueue + jobs
         }
+    }
+
+    /** Called when the system installer for the first queued job has closed. */
+    fun onInstallerClosed() {
+        val job = installQueue.firstOrNull() ?: return
+        installQueue = installQueue.drop(1)
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val info = Apps.packageInfo(ctx, job.rec.clonePackage)
+                runner.cleanup(job.rec)
+                info != null && info.lastUpdateTime >= job.queuedAt - 2000
+            }
+            message = if (ok) s.installed else s.installCancelled
+            if (ok && !prefs.backupPrompted) {
+                prefs.backupPrompted = true
+                showBackupPrompt = true
+            }
+            refresh()
+        }
+    }
+
+    /** A split install could not even start. */
+    fun onInstallerFailed(reason: String?) {
+        val job = installQueue.firstOrNull() ?: return
+        installQueue = installQueue.drop(1)
+        runner.cleanup(job.rec)
+        message = s.installFailed(reason ?: "")
     }
 
     private fun stageText(st: CloneRunner.Stage) = when (st) {

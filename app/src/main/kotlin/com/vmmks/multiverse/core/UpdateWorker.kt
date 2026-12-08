@@ -27,12 +27,12 @@ import java.util.concurrent.TimeUnit
 object Updates {
     const val CHANNEL = "updates"
 
-    /** Source packages whose installed version is newer than what some of their copies were built from. */
+    /** Source packages whose installed version is newer than one of their installed copies. */
     fun outdatedSources(ctx: Context, records: List<CloneRecord>): Map<String, Long> {
         val out = HashMap<String, Long>()
         for ((src, recs) in records.groupBy { it.sourcePackage }) {
             val v = Apps.versionCode(ctx, src) ?: continue
-            if (recs.any { v > it.sourceVersionCode }) out[src] = v
+            if (recs.any { r -> Apps.versionCode(ctx, r.clonePackage)?.let { v > it } == true }) out[src] = v
         }
         return out
     }

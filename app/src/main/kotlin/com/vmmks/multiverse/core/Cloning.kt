@@ -69,7 +69,7 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
         } else {
             IconFactory.toPng(IconFactory.render(Apps.icon(ctx, rec.sourcePackage), custom, rec.color, rec.badge, rec.badgeColor))
         }
-        val outDir = File(ctx.cacheDir, "build/${rec.id}")
+        val outDir = File(Installer.buildRoot(ctx), rec.id)
         outDir.deleteRecursively()
         outDir.mkdirs()
         val engine = CloneEngine(Dexlib2StringPatcher(ctx.cacheDir))
@@ -107,6 +107,6 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
     }
 
     fun cleanup(rec: CloneRecord) {
-        File(ctx.cacheDir, "build/${rec.id}").deleteRecursively()
+        File(Installer.buildRoot(ctx), rec.id).deleteRecursively()
     }
 }
