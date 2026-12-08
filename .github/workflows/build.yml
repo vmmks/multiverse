@@ -44,14 +44,15 @@ jobs:
           set -o pipefail
           {
             url=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/2dust/v2rayNG/releases/latest \
-              | jq -r '[.assets[] | select(.name | endswith(".apk"))] | (map(select(.name | test("universal"))) + .)[0].browser_download_url')
+              | jq -r '[.assets[] | select(.name | endswith(".apk"))] | (map(select((.name | test("universal")) and (.name | test("fdroid") | not))) + map(select(.name | test("universal"))) + .)[0].browser_download_url')
             echo "source: $url"
             curl -fsSL -o v2ray.apk "$url"
             python3 scripts/make-icon.py icon.png
             BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
             engine/build/install/engine/bin/engine clone1 com.v2ray.ang.mv1 "V2 Test" --icon icon.png --key ci.mvk v2ray.apk
-            $BT/apksigner verify --verbose --min-sdk-version 21 clone1/base.apk
-            $BT/aapt2 dump badging clone1/base.apk | head -5 | tee badging.txt
+            $BT/aapt2 dump badging v2ray.apk | grep -E "^package|sdkVersion"
+            $BT/aapt2 dump badging clone1/base.apk | grep -E "^package|sdkVersion|application-label:" | tee badging.txt
+            $BT/apksigner verify --verbose clone1/base.apk
             grep -q "package: name='com.v2ray.ang.mv1'" badging.txt
             grep -q "application-label:'V2 Test'" badging.txt
             # second build with the same key must be signed identically (updates keep data)
