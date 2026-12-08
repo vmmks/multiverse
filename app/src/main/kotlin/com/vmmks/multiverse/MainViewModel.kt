@@ -187,13 +187,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     message = s.buildFailed(e.message ?: e.javaClass.simpleName)
                     break
                 }
-                val saved = rec.copy(sourceVersionCode = version)
-                withContext(Dispatchers.IO) { store.upsert(saved) }
+                // Keep the old version until the install succeeds, so a cancelled update still shows "update".
+                val pending = rec.copy(sourceVersionCode = if (rec.sourceVersionCode == 0L) version else rec.sourceVersionCode)
+                withContext(Dispatchers.IO) { store.upsert(pending) }
                 if (first) { first = false; onFirstBuilt(); refresh() }
                 busy = s.stageInstalling
                 val result = Installer.install(ctx, files, rec.clonePackage)
                 busy = null
                 withContext(Dispatchers.IO) { runner.cleanup(rec) }
+                if (result.success) withContext(Dispatchers.IO) { store.upsert(rec.copy(sourceVersionCode = version)) }
                 message = when {
                     result.success -> s.installed
                     result.cancelled -> s.installCancelled
