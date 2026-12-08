@@ -45,8 +45,10 @@ inst e2e/multiverse-debug.apk || fail=1
 inst e2e/multiverse-test.apk || fail=1
 adb shell am instrument -w -e source $SRC com.vmmks.multiverse.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee instrument.txt
 grep -q "OK (1 test)" instrument.txt || { echo "FAIL device clone test"; fail=1; }
-d=/sdcard/Android/data/com.vmmks.multiverse/files/device-clone
-rm -rf devclone && mkdir devclone && adb pull $d/. devclone/ >/dev/null 2>&1
+rm -rf devclone && mkdir devclone
+for f in $(adb shell run-as com.vmmks.multiverse ls files/device-clone | tr -d '\r'); do
+  adb exec-out run-as com.vmmks.multiverse cat "files/device-clone/$f" > "devclone/$f"
+done
 ls -l devclone
 o=$(adb install-multiple devclone/*.apk 2>&1); echo "$o" | tail -2
 if echo "$o" | grep -q "^Success"; then launch $SRC.dev; else echo "FAIL device-built clone does not install"; fail=1; fi

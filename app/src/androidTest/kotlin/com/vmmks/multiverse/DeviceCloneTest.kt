@@ -25,7 +25,7 @@ class DeviceCloneTest {
         val src = InstrumentationRegistry.getArguments().getString("source") ?: "com.v2ray.ang"
         val ai = Apps.info(ctx, src)
         assumeTrue("source app $src is not installed", ai != null)
-        val out = File(ctx.getExternalFilesDir(null), "device-clone").apply { deleteRecursively(); mkdirs() }
+        val out = File(ctx.filesDir, "device-clone").apply { deleteRecursively(); mkdirs() }
         val icon = IconFactory.render(Apps.icon(ctx, src), null, IconFactory.palette[1], 3, IconFactory.badgeColors[0])
         val res = CloneEngine(Dexlib2StringPatcher(ctx.cacheDir)).clone(
             CloneRequest(Apps.apkFiles(ai!!), "$src.dev", "Device Clone", IconFactory.toPng(icon), out),
