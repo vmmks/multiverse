@@ -63,9 +63,9 @@ fun AppIcon(pkg: String, size: Dp, version: Any? = null) {
 
 /** Icon of a copy: the installed one when available, otherwise a preview from its settings. */
 @Composable
-fun CloneIcon(rec: CloneRecord, installed: Boolean, size: Dp, loadCustom: (CloneRecord) -> Bitmap?) {
+fun CloneIcon(rec: CloneRecord, installed: Boolean, size: Dp, loadCustom: (CloneRecord) -> Bitmap?, dimmed: Boolean = !installed, version: Any? = null) {
     val ctx = LocalContext.current
-    val img by produceState<ImageBitmap?>(null, rec, installed) {
+    val img by produceState<ImageBitmap?>(null, rec, installed, version) {
         value = withContext(Dispatchers.IO) {
             val d = if (installed) Apps.icon(ctx, rec.clonePackage) else null
             if (d != null) {
@@ -75,7 +75,7 @@ fun CloneIcon(rec: CloneRecord, installed: Boolean, size: Dp, loadCustom: (Clone
             }
         }
     }
-    IconBox(img, size, dimmed = !installed)
+    IconBox(img, size, dimmed = dimmed)
 }
 
 @Composable

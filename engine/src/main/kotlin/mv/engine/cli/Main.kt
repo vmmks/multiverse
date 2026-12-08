@@ -38,8 +38,9 @@ fun main(args: Array<String>) {
         else SigningKey.generate().also { f.writeBytes(KeyBackup.export(it, pw)) }
     } ?: SigningKey.generate()
     out.mkdirs()
-    val res = CloneEngine(Dexlib2StringPatcher(out)).clone(CloneRequest(apks, pkg, label, icon, out), key) { stage, idx, n ->
-        println("$stage ${idx + 1}/$n")
+    val res = CloneEngine(Dexlib2StringPatcher(out)).clone(CloneRequest(apks, pkg, label, icon, out), key) { stage, f ->
+        val pct = (f * 100).toInt()
+        if (pct % 10 == 0) println("$stage $pct%")
     }
     println("cloned ${res.oldPackage} -> $pkg")
     res.outputApks.forEach { println(it.absolutePath) }

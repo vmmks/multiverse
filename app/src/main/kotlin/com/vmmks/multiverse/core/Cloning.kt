@@ -12,6 +12,8 @@ import mv.engine.CloneRequest
 import mv.engine.dex.Dexlib2StringPatcher
 import mv.engine.sign.KeyBackup
 import mv.engine.sign.SigningKey
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -60,32 +62,66 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
         return if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
     }
 
-    /** Builds the APK set for [rec]; returns the files, ready to install. */
-    fun build(rec: CloneRecord, onStage: (Stage) -> Unit): List<File> {
+    private fun dir(rec: CloneRecord) = File(Installer.buildRoot(ctx), rec.id)
+
+    /** Identifies the settings an APK set was built with. */
+    private fun settingsKey(rec: CloneRecord): String {
+        val custom = if (rec.customIcon) store.customIconFile(rec.id).lastModified() else 0L
+        return listOf(rec.clonePackage, rec.label, rec.color, custom, rec.badge, rec.badgeColor).joinToString("|")
+    }
+
+    /** Builds the APK set for [rec]; returns the files, ready to install. They stay until installed. */
+    fun build(rec: CloneRecord, onProgress: (Stage, Float) -> Unit): List<File> {
         val ai = Apps.info(ctx, rec.sourcePackage) ?: throw CloneException("source missing")
+        val version = Apps.versionCode(ctx, rec.sourcePackage) ?: 0L
         val custom = if (rec.customIcon) customBitmap(rec.id) else null
         val png = if (custom == null && rec.color == null && rec.badge == null) {
             null
         } else {
             IconFactory.toPng(IconFactory.render(Apps.icon(ctx, rec.sourcePackage), custom, rec.color, rec.badge, rec.badgeColor))
         }
-        val outDir = File(Installer.buildRoot(ctx), rec.id)
+        val outDir = dir(rec)
         outDir.deleteRecursively()
         outDir.mkdirs()
         val engine = CloneEngine(Dexlib2StringPatcher(ctx.cacheDir))
         val res = engine.clone(
             CloneRequest(Apps.apkFiles(ai), rec.clonePackage, rec.label, png, outDir),
             KeyManager.get(ctx),
-        ) { stage, _, _ ->
-            onStage(
+        ) { stage, f ->
+            onProgress(
                 when (stage) {
                     CloneEngine.Stage.READING -> Stage.READING
                     CloneEngine.Stage.PATCHING -> Stage.BUILDING
                     CloneEngine.Stage.SIGNING -> Stage.SIGNING
-                }
+                },
+                f,
             )
         }
+        File(outDir, META).writeText(
+            JSONObject().put("version", version).put("key", settingsKey(rec)).put("builtAt", System.currentTimeMillis())
+                .put("files", JSONArray(res.outputApks.map { it.name })).toString(),
+        )
         return res.outputApks
+    }
+
+    /** Previously built files for [rec] that still match its settings and the installed original. */
+    fun readyFiles(rec: CloneRecord): List<File>? = runCatching {
+        val meta = JSONObject(File(dir(rec), META).readText())
+        val version = Apps.versionCode(ctx, rec.sourcePackage) ?: return null
+        if (meta.getLong("version") != version || meta.getString("key") != settingsKey(rec)) return null
+        val names = meta.getJSONArray("files")
+        val files = List(names.length()) { File(dir(rec), names.getString(it)) }
+        if (files.isEmpty() || files.any { !it.exists() }) null else files
+    }.getOrNull()
+
+    /** Drops built files once that exact build is installed. */
+    fun cleanupIfInstalled(rec: CloneRecord) {
+        runCatching {
+            val meta = JSONObject(File(dir(rec), META).readText())
+            val info = Apps.packageInfo(ctx, rec.clonePackage) ?: return
+            val installedVersion = Apps.versionCode(ctx, rec.clonePackage) ?: return
+            if (installedVersion == meta.getLong("version") && info.lastUpdateTime >= meta.getLong("builtAt")) cleanup(rec)
+        }
     }
 
     /** Writes [apks] to [uri]: the APK itself, or a zip of the set (.apks) for split apps. */
@@ -107,6 +143,10 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
     }
 
     fun cleanup(rec: CloneRecord) {
-        File(Installer.buildRoot(ctx), rec.id).deleteRecursively()
+        dir(rec).deleteRecursively()
+    }
+
+    companion object {
+        private const val META = "build.json"
     }
 }

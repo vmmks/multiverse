@@ -33,12 +33,10 @@ sealed interface Screen {
     data object Home : Screen
     data object Picker : Screen
     data object Settings : Screen
+    data object Build : Screen
     /** New copy of [source] (when [editId] is null) or edit of an existing record. */
     data class Editor(val source: String, val editId: String?) : Screen
 }
-
-/** A built copy waiting for the phone's installer. */
-data class InstallJob(val rec: CloneRecord, val files: List<File>, val version: Long, val queuedAt: Long)
 
 /** What the editor submits. */
 data class CloneDraft(
@@ -50,6 +48,22 @@ data class CloneDraft(
     val badge: Int?,
     val badgeColor: Int,
 )
+
+/** Progress of building one or more copies; stays after it finishes so the install buttons remain. */
+data class BuildSession(
+    val recs: List<CloneRecord>,
+    val index: Int = 0,
+    val stage: CloneRunner.Stage = CloneRunner.Stage.READING,
+    /** 0..1 over all copies. */
+    val progress: Float = 0f,
+    /** Record id → built APK files. */
+    val ready: Map<String, List<File>> = emptyMap(),
+    val error: String? = null,
+    val finished: Boolean = false,
+)
+
+/** One request to open the phone's installer; [nonce] makes repeated presses distinct. */
+data class InstallRequest(val rec: CloneRecord, val files: List<File>, val nonce: Long)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
@@ -71,20 +85,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var outdated by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
+    /** Records whose built APKs are waiting to be installed. */
+    var readyIds by mutableStateOf<Set<String>>(emptySet())
+        private set
     var apps by mutableStateOf<List<AppEntry>?>(null)
         private set
 
-    /** Progress text while building/installing; null when idle. */
+    var session by mutableStateOf<BuildSession?>(null)
+        private set
+    var installRequest by mutableStateOf<InstallRequest?>(null)
+        private set
+
+    /** Progress text for exports; null when idle. */
     var busy by mutableStateOf<String?>(null)
         private set
     var message by mutableStateOf<String?>(null)
     var needInstallPermission by mutableStateOf(false)
-    /** Built copies handed to the system installer one after another. */
-    var installQueue by mutableStateOf<List<InstallJob>>(emptyList())
-        private set
     var showBackupPrompt by mutableStateOf(false)
 
     val s: Strings get() = stringsFor(lang)
+    val building: Boolean get() = session?.finished == false
 
     init {
         refresh()
@@ -94,20 +114,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setDarkTheme(v: Boolean) { prefs.dark = v; dark = v }
     fun setShowSystemApps(v: Boolean) { prefs.showSystem = v; showSystem = v; apps = null; loadApps() }
 
+    private class Snapshot(val list: List<CloneRecord>, val installed: Set<String>, val outdated: Map<String, Long>, val ready: Set<String>)
+
     fun refresh() {
         viewModelScope.launch {
-            val (list, inst, out) = withContext(Dispatchers.IO) {
-                // Copies installed from a newer build record the version they now have.
+            val snap = withContext(Dispatchers.IO) {
                 for (r in store.all()) {
                     val v = Apps.versionCode(ctx, r.clonePackage) ?: continue
                     if (v != r.sourceVersionCode) store.upsert(r.copy(sourceVersionCode = v))
+                    runner.cleanupIfInstalled(r)
                 }
                 val l = store.all()
-                Triple(l, l.map { it.clonePackage }.filter { Apps.isInstalled(ctx, it) }.toSet(), Updates.outdatedSources(ctx, l))
+                val inst = l.map { it.clonePackage }.filter { Apps.isInstalled(ctx, it) }.toSet()
+                val ready = l.filter { runner.readyFiles(it) != null }.map { it.id }.toSet()
+                Snapshot(l, inst, Updates.outdatedSources(ctx, l), ready)
             }
-            clones = list
-            installed = inst
-            outdated = out
+            clones = snap.list
+            installed = snap.installed
+            outdated = snap.outdated
+            readyIds = snap.ready
         }
     }
 
@@ -120,7 +145,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun copiesOf(source: String) = clones.filter { it.sourcePackage == source }
 
-    /** Smallest free copy number (1..10) for [source], or null when the limit is reached. */
     fun nextIndex(source: String): Int? {
         val used = copiesOf(source).size
         return if (used >= 10) null else used + 1
@@ -144,7 +168,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Editor(source, editId)
     }
 
-    /** Validation error for the editor fields, or null when they are fine. */
     fun validate(source: String, editId: String?, d: CloneDraft): String? {
         if (d.label.isBlank()) return s.labelEmpty
         if (!PackageRule.isValidPackage(d.pkg)) return s.pkgInvalid
@@ -158,6 +181,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun submit(source: String, editId: String?, d: CloneDraft) {
+        if (building) return
         val err = validate(source, editId, d)
         if (err != null) { message = err; return }
         val old = clones.firstOrNull { it.id == editId }
@@ -174,80 +198,100 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             badge = d.badge, badgeColor = d.badgeColor,
             sourceVersionCode = old?.sourceVersionCode ?: 0, createdAt = old?.createdAt ?: System.currentTimeMillis(),
         )
-        // A changed package means a new app; uninstalling the old one is up to the user.
-        buildAndInstall(listOf(rec)) { screen = Screen.Home }
+        startBuild(listOf(rec))
     }
 
-    fun updateAll(source: String) = buildAndInstall(copiesOf(source)) {}
+    fun updateAll(source: String) = startBuild(copiesOf(source))
 
-    fun install(rec: CloneRecord) = buildAndInstall(listOf(rec)) {}
-
-    private fun buildAndInstall(recs: List<CloneRecord>, onFirstBuilt: () -> Unit) {
-        if (busy != null || recs.isEmpty()) return
-        if (!Installer.canInstall(ctx)) { needInstallPermission = true; return }
+    /** Builds the copies on the build screen; afterwards each one gets an install button. */
+    fun startBuild(recs: List<CloneRecord>) {
+        if (building || recs.isEmpty()) return
+        session = BuildSession(recs)
+        screen = Screen.Build
         viewModelScope.launch {
-            val jobs = ArrayList<InstallJob>()
-            for (rec in recs) {
-                val version = Apps.versionCode(ctx, rec.sourcePackage)
-                if (version == null) { message = s.sourceMissing; break }
+            val n = recs.size
+            for ((i, rec) in recs.withIndex()) {
+                session = session?.copy(index = i)
+                if (Apps.versionCode(ctx, rec.sourcePackage) == null) {
+                    session = session?.copy(error = s.sourceMissing, finished = true)
+                    return@launch
+                }
+                var last = -1f
                 val files = try {
-                    withContext(Dispatchers.IO) { runner.build(rec) { st -> busy = stageText(st) } }
+                    withContext(Dispatchers.IO) {
+                        runner.build(rec) { st, f ->
+                            val overall = (i + f) / n
+                            if (overall - last >= 0.004f || f >= 1f) {
+                                last = overall
+                                session = session?.copy(stage = st, progress = overall)
+                            }
+                        }
+                    }
                 } catch (e: Throwable) {
-                    message = s.buildFailed(e.message ?: e.javaClass.simpleName)
-                    break
+                    session = session?.copy(error = s.buildFailed(e.message ?: e.javaClass.simpleName), finished = true)
+                    refresh()
+                    return@launch
                 }
                 withContext(Dispatchers.IO) { store.upsert(rec) }
-                jobs.add(InstallJob(rec, files, version, System.currentTimeMillis()))
-                if (jobs.size == 1) { onFirstBuilt(); refresh() }
+                val cur = session ?: return@launch
+                session = cur.copy(ready = cur.ready + (rec.id to files), progress = (i + 1f) / n)
             }
-            busy = null
-            installQueue = installQueue + jobs
-        }
-    }
-
-    /** Called when the system installer for the first queued job has closed. */
-    fun onInstallerClosed() {
-        val job = installQueue.firstOrNull() ?: return
-        installQueue = installQueue.drop(1)
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                val info = Apps.packageInfo(ctx, job.rec.clonePackage)
-                runner.cleanup(job.rec)
-                info != null && info.lastUpdateTime >= job.queuedAt - 2000
-            }
-            message = if (ok) s.installed else s.installCancelled
-            if (ok && !prefs.backupPrompted) {
-                prefs.backupPrompted = true
-                showBackupPrompt = true
-            }
+            session = session?.copy(finished = true, progress = 1f)
             refresh()
         }
     }
 
-    /** A split install could not even start. */
-    fun onInstallerFailed(reason: String?) {
-        val job = installQueue.firstOrNull() ?: return
-        installQueue = installQueue.drop(1)
-        runner.cleanup(job.rec)
-        message = s.installFailed(reason ?: "")
+    fun retryBuild() {
+        val recs = session?.recs ?: return
+        session = null
+        startBuild(recs)
     }
 
-    private fun stageText(st: CloneRunner.Stage) = when (st) {
-        CloneRunner.Stage.READING -> s.stageReading
-        CloneRunner.Stage.BUILDING -> s.stageBuilding
-        CloneRunner.Stage.SIGNING -> s.stageSigning
-        CloneRunner.Stage.INSTALLING -> s.stageInstalling
+    fun closeBuild() {
+        if (session?.finished == true) session = null
+        screen = Screen.Home
     }
+
+    /** Opens the phone's installer for [rec], building first when nothing is ready. */
+    fun install(rec: CloneRecord) {
+        if (!Installer.canInstall(ctx)) { needInstallPermission = true; return }
+        viewModelScope.launch {
+            val files = session?.ready?.get(rec.id)?.takeIf { f -> f.all { it.exists() } }
+                ?: withContext(Dispatchers.IO) { runner.readyFiles(rec) }
+            if (files != null) {
+                installRequest = InstallRequest(rec, files, System.nanoTime())
+            } else {
+                startBuild(listOf(rec))
+            }
+        }
+    }
+
+    fun consumeInstallRequest() { installRequest = null }
+
+    /** The installer screen closed: read back what happened. */
+    fun onInstallerClosed(pkg: String) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { Apps.isInstalled(ctx, pkg) }
+            refresh()
+            if (ok && !prefs.backupPrompted) {
+                prefs.backupPrompted = true
+                showBackupPrompt = true
+            }
+        }
+    }
+
+    fun onInstallFailed(reason: String?) { message = s.installFailed(reason ?: "") }
 
     fun export(rec: CloneRecord, uri: Uri) {
         if (busy != null) return
         viewModelScope.launch {
             try {
+                busy = s.percent(0)
                 withContext(Dispatchers.IO) {
-                    val files = runner.build(rec) { st -> busy = stageText(st) }
+                    val files = runner.readyFiles(rec) ?: runner.build(rec) { _, f -> busy = s.percent((f * 100).toInt()) }
                     runner.export(files, uri)
-                    runner.cleanup(rec)
                 }
+                refresh()
                 message = s.exportDone
             } catch (e: Throwable) {
                 message = s.buildFailed(e.message ?: e.javaClass.simpleName)
@@ -264,14 +308,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (split) "$safe.apks" else "$safe.apk"
     }
 
+    /** Tapping a copy: open it when installed and current, otherwise install it. */
     fun open(rec: CloneRecord) {
-        val i = ctx.packageManager.getLaunchIntentForPackage(rec.clonePackage)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (i != null) ctx.startActivity(i) else install(rec)
+        val current = rec.clonePackage in installed && rec.sourcePackage !in outdated && rec.id !in readyIds
+        val i = if (current) ctx.packageManager.getLaunchIntentForPackage(rec.clonePackage) else null
+        if (i != null) ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else install(rec)
+    }
+
+    fun launch(rec: CloneRecord) {
+        ctx.packageManager.getLaunchIntentForPackage(rec.clonePackage)?.let {
+            ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     /** Removes the record; returns the uninstall intent when the copy is still installed. */
     fun delete(rec: CloneRecord): Intent? {
         store.remove(rec.id)
+        runner.cleanup(rec)
         refresh()
         return if (Apps.isInstalled(ctx, rec.clonePackage)) {
             Intent(Intent.ACTION_DELETE, Uri.parse("package:" + rec.clonePackage))

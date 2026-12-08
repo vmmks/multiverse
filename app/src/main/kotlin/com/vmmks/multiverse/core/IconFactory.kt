@@ -8,7 +8,9 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import java.io.ByteArrayOutputStream
 
 /** Draws clone icons: original icon, colored plate or custom picture, plus an optional round badge. */
@@ -46,15 +48,39 @@ object IconFactory {
             }
             else -> source?.let { drawDrawable(c, it, 0, size) }
         }
-        if (badge != null) drawBadge(c, badge, badgeColor, size)
+        if (badge != null) { c.save(); drawBadge(c, badge, badgeColor, size); c.restore() }
         return bmp
     }
 
+    /**
+     * Draws [d] into the square (inset .. size-inset). Adaptive icons are drawn layer by layer (their
+     * own draw() relies on a cached shader that smears or turns black on an off-screen canvas).
+     */
     private fun drawDrawable(c: Canvas, d: Drawable, inset: Int, size: Int) {
-        val old = Rect(d.bounds)
-        d.setBounds(inset, inset, size - inset, size - inset)
-        d.draw(c)
-        d.bounds = old
+        val l = inset
+        val r = size - inset
+        c.save()
+        if (Build.VERSION.SDK_INT >= 26 && d is AdaptiveIconDrawable) {
+            val w = (r - l).toFloat()
+            val clip = Path().apply {
+                addRoundRect(RectF(l.toFloat(), l.toFloat(), r.toFloat(), r.toFloat()), w * 0.22f, w * 0.22f, Path.Direction.CW)
+            }
+            c.clipPath(clip)
+            // Layers are 108 units of which the middle 72 are visible: grow by a quarter on each side.
+            val extra = (w * 0.25f).toInt()
+            for (layer in listOfNotNull(d.background, d.foreground)) {
+                val old = Rect(layer.bounds)
+                layer.setBounds(l - extra, l - extra, r + extra, r + extra)
+                layer.draw(c)
+                layer.bounds = old
+            }
+        } else {
+            val old = Rect(d.bounds)
+            d.setBounds(l, l, r, r)
+            d.draw(c)
+            d.bounds = old
+        }
+        c.restore()
     }
 
     /** Circle with the number in the middle, at the top-left corner (launchers put their own dots top-right). */

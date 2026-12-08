@@ -82,6 +82,17 @@ class Strings(
     val notifTitle: String,
     val notifBody: (String) -> String,
     val version: String,
+    val buildingTitle: String,
+    val readyTitle: String,
+    val failedTitle: String,
+    val installNow: String,
+    val installAgain: String,
+    val backHome: String,
+    val retry: String,
+    val itemOf: (Int, Int) -> String,
+    val percent: (Int) -> String,
+    val ready: String,
+    val tapToReturn: String,
 )
 
 private fun fa(n: Int): String = n.toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
@@ -168,6 +179,17 @@ val Persian = Strings(
     notifTitle = "نسخه‌ها آپدیت دارند",
     notifBody = { "$it آپدیت شده. نسخه‌هایش را هم آپدیت کن." },
     version = "نسخه",
+    buildingTitle = "در حال ساخت نسخه",
+    readyTitle = "آماده‌ی نصب",
+    failedTitle = "ساخت انجام نشد",
+    installNow = "نصب",
+    installAgain = "نصب دوباره",
+    backHome = "بازگشت به خانه",
+    retry = "دوباره امتحان کن",
+    itemOf = { i, n -> "${fa(i)} از ${fa(n)}" },
+    percent = { "٪${fa(it)}" },
+    ready = "آماده‌ی نصب",
+    tapToReturn = "برای دیدن، بزن",
 )
 
 val English = Strings(
@@ -252,6 +274,17 @@ val English = Strings(
     notifTitle = "Copies can be updated",
     notifBody = { "$it was updated. Update its copies too." },
     version = "Version",
+    buildingTitle = "Building your copy",
+    readyTitle = "Ready to install",
+    failedTitle = "Build failed",
+    installNow = "Install",
+    installAgain = "Install again",
+    backHome = "Back to home",
+    retry = "Try again",
+    itemOf = { i, n -> "$i of $n" },
+    percent = { "$it%" },
+    ready = "Ready",
+    tapToReturn = "Tap to view",
 )
 
 fun stringsFor(lang: String): Strings = if (lang == "fa") Persian else English

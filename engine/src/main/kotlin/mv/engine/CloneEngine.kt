@@ -32,17 +32,18 @@ class CloneEngine(private val dexPatcher: DexStringPatcher) {
     enum class Stage { READING, PATCHING, SIGNING }
 
     fun interface Progress {
-        fun report(stage: Stage, apkIndex: Int, apkCount: Int)
+        /** [fraction] of the whole job done, 0..1. */
+        fun report(stage: Stage, fraction: Float)
     }
 
-    fun clone(req: CloneRequest, key: SigningKey, progress: Progress = Progress { _, _, _ -> }): CloneResult {
+    fun clone(req: CloneRequest, key: SigningKey, progress: Progress = Progress { _, _ -> }): CloneResult {
         if (!PackageRule.isValidPackage(req.newPackage)) throw CloneException("invalid package name: ${req.newPackage}")
         if (req.inputApks.isEmpty()) throw CloneException("no input APK")
         req.outDir.mkdirs()
         val readers = req.inputApks.map { ZipReader(it) }
         try {
             val n = readers.size
-            progress.report(Stage.READING, 0, n)
+            progress.report(Stage.READING, 0f)
             val base = readers[0]
             val manifestEntry = base.find(MANIFEST) ?: throw CloneException("base APK has no manifest")
             val baseManifest = base.read(manifestEntry)
@@ -56,17 +57,19 @@ class CloneEngine(private val dexPatcher: DexStringPatcher) {
             }
             val rule = PackageRule(oldPkg, req.newPackage, classNames)
             val baseResult = ManifestPatcher.patch(baseManifest, req.newPackage, classNames, req.label, isBase = true)
-            val ctx = Ctx(rule, classNames, baseResult, req, key, baseResult.minSdk < 24)
+            val total = readers.sumOf { r -> r.entries.sumOf { it.compressedSize } }.coerceAtLeast(1L)
+            progress.report(Stage.READING, 0.05f)
+            val ctx = Ctx(rule, classNames, baseResult, req, key, baseResult.minSdk < 24, total, progress)
 
             val usedNames = HashSet<String>()
             val outputs = readers.mapIndexed { i, r ->
-                progress.report(Stage.PATCHING, i, n)
                 var name = if (i == 0) "base.apk" else req.inputApks[i].name.let { if (it.endsWith(".apk")) it else "$it.apk" }
                 while (!usedNames.add(name)) name = "x$name"
                 val out = File(req.outDir, name)
-                patchOne(ctx, r, i == 0, out) { progress.report(Stage.SIGNING, i, n) }
+                patchOne(ctx, r, i == 0, out) { progress.report(Stage.SIGNING, 0.9f + 0.1f * i / n) }
                 out
             }
+            progress.report(Stage.SIGNING, 1f)
             return CloneResult(outputs, oldPkg)
         } finally {
             readers.forEach { runCatching { it.close() } }
@@ -80,7 +83,15 @@ class CloneEngine(private val dexPatcher: DexStringPatcher) {
         val req: CloneRequest,
         val key: SigningKey,
         val v1: Boolean,
-    )
+        val totalBytes: Long,
+        val progress: Progress,
+    ) {
+        var doneBytes = 0L
+        fun advance(bytes: Long) {
+            doneBytes += bytes
+            progress.report(Stage.PATCHING, 0.05f + 0.85f * doneBytes / totalBytes)
+        }
+    }
 
     private fun patchOne(ctx: Ctx, r: ZipReader, isBase: Boolean, out: File, onSign: () -> Unit) {
         val unsigned = File(out.parentFile, out.name + ".unsigned")
@@ -124,6 +135,7 @@ class CloneEngine(private val dexPatcher: DexStringPatcher) {
                     }
                     else -> copy(e)
                 }
+                ctx.advance(e.compressedSize)
             }
             val png = ctx.req.iconPng
             if (png != null) for (p in iconPaths) if (!w.has(p)) add(p, png, stored = true)
