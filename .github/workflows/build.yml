@@ -35,7 +35,7 @@ jobs:
       - name: Test engine and build app
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace :engine:test :engine:installDist :app:assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon --stacktrace :engine:test :engine:installDist :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee build.log
 
       - name: Clone v2rayNG with the engine (end-to-end)
         env:
@@ -60,8 +60,13 @@ jobs:
             $BT/apksigner verify --print-certs clone1/base.apk | grep SHA-256 > c1.txt
             $BT/apksigner verify --print-certs clone2/base.apk | grep SHA-256 > c2.txt
             diff c1.txt c2.txt
-            mkdir -p e2e && cp v2ray.apk e2e/ && cp clone1/base.apk e2e/clone1.apk && cp clone2/base.apk e2e/clone2.apk
+            # Multiverse clones itself: minSdk 21, so this copy carries a v1 signature for old Android
+            engine/build/install/engine/bin/engine clone3 com.vmmks.multiverse.mv1 "MV Clone" --icon icon.png --key ci.mvk app/build/outputs/apk/release/app-release.apk
+            $BT/apksigner verify --verbose clone3/base.apk | grep -E "Verifies|v1 scheme|v2 scheme"
+            mkdir -p e2e && cp clone3/base.apk e2e/clone-mv.apk && cp v2ray.apk e2e/ && cp clone1/base.apk e2e/clone1.apk && cp clone2/base.apk e2e/clone2.apk
             cp app/build/outputs/apk/release/app-release.apk e2e/multiverse.apk
+            cp app/build/outputs/apk/debug/app-debug.apk e2e/multiverse-debug.apk
+            cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk e2e/multiverse-test.apk
           } 2>&1 | tee e2e.log
 
       - uses: actions/upload-artifact@v4

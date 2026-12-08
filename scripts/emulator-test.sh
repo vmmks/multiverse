@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs inside the emulator job: original + two clones side by side, then Multiverse itself.
+# Emulator job: Multiverse, v2rayNG + clones side by side, a clone of Multiverse itself (v1 path on old
+# Android), and a clone built on the device by the app's own code.
 set -u
 fail=0
 running() {
@@ -8,23 +9,48 @@ running() {
   [ "$(echo "$out" | wc -l)" -lt 5 ] && out=$(adb shell ps 2>/dev/null | tr -d '\r')
   echo "$out" | awk '{print $NF}' | grep -qx "$1"
 }
-adb install e2e/multiverse.apk || fail=1
-adb shell monkey -p com.vmmks.multiverse -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 8
-if running com.vmmks.multiverse; then echo "PASS multiverse runs"; else echo "FAIL multiverse not running"; fail=1; fi
-if adb install e2e/v2ray.apk; then
-  adb install e2e/clone1.apk || fail=1
-  adb install e2e/clone2.apk || fail=1
+inst() { # adb install that fails on "Failure" output too (old adb exits 0)
+  local o; o=$(adb install -r "$@" 2>&1); echo "$o" | tail -2
+  echo "$o" | grep -q "^Success" 
+}
+launch() { # launch package and wait up to 25 s for its process
+  local p=$1
+  adb shell monkey -p "$p" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  for _ in $(seq 1 25); do running "$p" && { echo "PASS $p runs"; return 0; }; sleep 1; done
+  echo "FAIL $p not running"
+  adb logcat -d | grep -E "$p|AndroidRuntime|FATAL" | tail -60
+  fail=1
+  return 1
+}
+
+adb shell input keyevent 82 >/dev/null 2>&1
+inst e2e/multiverse.apk || fail=1
+launch com.vmmks.multiverse
+
+if inst e2e/clone-mv.apk; then launch com.vmmks.multiverse.mv1; else echo "FAIL clone of Multiverse does not install"; fail=1; fi
+
+SRC=com.vmmks.multiverse
+if inst e2e/v2ray.apk; then
+  SRC=com.v2ray.ang
+  inst e2e/clone1.apk || fail=1
+  inst e2e/clone2.apk || fail=1
   adb shell pm list packages | grep v2ray
-  for p in com.v2ray.ang com.v2ray.ang.mv1 com.v2ray.ang.mv2; do
-    adb shell monkey -p $p -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-    sleep 8
-    if running $p; then echo "PASS $p runs"; else echo "FAIL $p not running"; fail=1; fi
-  done
+  for p in com.v2ray.ang com.v2ray.ang.mv1 com.v2ray.ang.mv2; do launch $p; done
 else
-  echo "SKIP v2rayNG does not install on this API level"
+  echo "SKIP v2rayNG needs a newer Android"
 fi
-adb logcat -d -b crash 2>/dev/null | tail -100
-adb logcat -d | grep -E "AndroidRuntime|FATAL|dex2oat|PackageManager" | tail -150
+
+# Clone on the device with the app's own code, then install and launch that clone.
+inst e2e/multiverse-debug.apk || fail=1
+inst e2e/multiverse-test.apk || fail=1
+adb shell am instrument -w -e source $SRC com.vmmks.multiverse.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee instrument.txt
+grep -q "OK (1 test)" instrument.txt || { echo "FAIL device clone test"; fail=1; }
+d=/sdcard/Android/data/com.vmmks.multiverse/files/device-clone
+rm -rf devclone && mkdir devclone && adb pull $d/. devclone/ >/dev/null 2>&1
+ls -l devclone
+o=$(adb install-multiple devclone/*.apk 2>&1); echo "$o" | tail -2
+if echo "$o" | grep -q "^Success"; then launch $SRC.dev; else echo "FAIL device-built clone does not install"; fail=1; fi
+
+adb logcat -d -b crash 2>/dev/null | tail -80
 echo "RESULT fail=$fail"
 exit $fail
