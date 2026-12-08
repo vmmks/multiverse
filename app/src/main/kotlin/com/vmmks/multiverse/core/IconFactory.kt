@@ -104,5 +104,10 @@ object IconFactory {
         c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2, p)
     }
 
-    fun toPng(b: Bitmap): ByteArray = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    /** Plain RGBA PNG (Bitmap.compress output with sRGB/sBIT chunks rendered black as a launcher icon). */
+    fun toPng(b: Bitmap): ByteArray {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return mv.engine.PngEncoder.encode(b.width, b.height, px)
+    }
 }
