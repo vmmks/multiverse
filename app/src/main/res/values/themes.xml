@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Multiverse" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mv_bg</item>
+        <item name="android:statusBarColor">@color/mv_bg</item>
+        <item name="android:navigationBarColor">@color/mv_bg</item>
+    </style>
+    <color name="mv_bg">#120F24</color>
+    <color name="mv_icon_bg">#26215C</color>
+</resources>
