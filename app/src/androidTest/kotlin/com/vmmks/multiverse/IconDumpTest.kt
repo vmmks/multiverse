@@ -22,6 +22,21 @@ class IconDumpTest {
             d.setBounds(0, 0, 192, 192)
             d.draw(Canvas(b))
             File(out, "$p.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // Diagnostics: which drawable, and the raw bytes of the icon file the framework picked.
+            val ai = ctx.packageManager.getApplicationInfo(p, 0)
+            val res = ctx.packageManager.getResourcesForApplication(ai)
+            val info = StringBuilder("$p drawable=${d.javaClass.name} ${d.intrinsicWidth}x${d.intrinsicHeight} icon=0x${Integer.toHexString(ai.icon)}")
+            runCatching {
+                val raw = res.openRawResource(ai.icon).use { it.readBytes() }
+                File(out, "$p.raw.png").writeBytes(raw)
+                val tv = android.util.TypedValue()
+                res.getValue(ai.icon, tv, true)
+                info.append(" file=${tv.string} bytes=${raw.size}")
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                info.append(" decoded=${bmp?.width}x${bmp?.height} cfg=${bmp?.config} alpha=${bmp?.hasAlpha()} px=${bmp?.getPixel(96, 96)?.let { Integer.toHexString(it) }}")
+            }.onFailure { info.append(" rawErr=$it") }
+            android.util.Log.i("IconDump", info.toString())
+            File(out, "$p.txt").writeText(info.toString())
         }
     }
 }

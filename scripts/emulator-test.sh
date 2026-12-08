@@ -64,6 +64,7 @@ adb shell am instrument -w -e pkgs "$pk" -e class com.vmmks.multiverse.IconDumpT
 for f in $(adb shell run-as com.vmmks.multiverse ls files/icons-dump | tr -d '\r'); do
   adb exec-out run-as com.vmmks.multiverse cat "files/icons-dump/$f" > "icon-$f"
 done
+cat icon-*.txt 2>/dev/null
 adb logcat -d -b crash 2>/dev/null | tail -80
 echo "RESULT fail=$fail"
 exit $fail
