@@ -111,7 +111,7 @@ jobs:
           target: ${{ matrix.target }}
           arch: x86_64
           disable-animations: true
-          script: bash scripts/emulator-test.sh 2>&1 | tee emulator.log
+          script: bash -c 'set -o pipefail; bash scripts/emulator-test.sh 2>&1 | tee emulator.log'
       - name: Push logs
         if: always()
         env:

@@ -2,7 +2,12 @@
 # Runs inside the emulator job: original + two clones side by side, then Multiverse itself.
 set -u
 fail=0
-running() { adb shell ps 2>/dev/null | grep -q " $1\$\| $1\r" || adb shell ps -A 2>/dev/null | grep -q "$1"; }
+running() {
+  local out
+  out=$(adb shell ps -A 2>/dev/null | tr -d '\r')
+  [ "$(echo "$out" | wc -l)" -lt 5 ] && out=$(adb shell ps 2>/dev/null | tr -d '\r')
+  echo "$out" | awk '{print $NF}' | grep -qx "$1"
+}
 adb install e2e/multiverse.apk || fail=1
 adb shell monkey -p com.vmmks.multiverse -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 8
