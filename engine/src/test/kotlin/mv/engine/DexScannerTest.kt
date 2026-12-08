@@ -23,7 +23,7 @@ class DexScannerTest {
         return b.toByteArray()
     }
 
-    private fun dex(strings: List<String>, typeIdx: List<Int>): ByteArray {
+    fun dex(strings: List<String>, typeIdx: List<Int>): ByteArray {
         val header = 0x70
         val stringIdsOff = header
         val typeIdsOff = stringIdsOff + 4 * strings.size

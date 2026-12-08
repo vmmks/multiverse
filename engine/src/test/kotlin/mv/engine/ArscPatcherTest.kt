@@ -75,7 +75,7 @@ class ArscPatcherTest {
         "res/other.png", "com.v2ray.ang.provider", "hello",
     )
 
-    private fun build(mode: String) = table(
+    fun build(mode: String) = table(
         pool, "com.v2ray.ang",
         listOf(
             // mipmap (type 0x0c): entry0 = icon, entry1 = round icon -> reference to entry0, entry2 = other
