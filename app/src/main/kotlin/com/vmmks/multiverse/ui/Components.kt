@@ -71,7 +71,7 @@ fun CloneIcon(rec: CloneRecord, installed: Boolean, size: Dp, loadCustom: (Clone
             if (d != null) {
                 IconFactory.render(d, null, null, null, 0, 144).asImageBitmap()
             } else {
-                IconFactory.render(Apps.icon(ctx, rec.sourcePackage), loadCustom(rec), rec.color, rec.badge, rec.badgeColor, 144).asImageBitmap()
+                Apps.icon(ctx, rec.sourcePackage)?.let { IconFactory.render(it, null, null, null, 0, 144).asImageBitmap() }
             }
         }
     }

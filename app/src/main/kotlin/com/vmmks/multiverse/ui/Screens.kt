@@ -582,24 +582,7 @@ fun EditorScreen(vm: MainViewModel, sc: Screen.Editor, snack: SnackbarHostState)
     val index = remember(sc) { existing?.let { vm.copiesOf(sc.source).indexOf(it) + 1 } ?: (vm.nextIndex(sc.source) ?: 1) }
     var label by rememberSaveable(sc) { mutableStateOf(existing?.label ?: "$sourceLabel $index") }
     var pkg by rememberSaveable(sc) { mutableStateOf(existing?.clonePackage ?: vm.defaultPackage(sc.source)) }
-    var color by remember(sc) { mutableStateOf(if (existing != null) existing.color else IconFactory.palette[(index - 1) % IconFactory.palette.size]) }
-    var picked by remember(sc) { mutableStateOf<Bitmap?>(null) }
-    var keepCustom by remember(sc) { mutableStateOf(existing?.customIcon == true) }
-    val existingCustom = remember(sc) { vm.loadCustom(existing) }
-    var badgeOn by remember(sc) { mutableStateOf(existing == null || existing.badge != null) }
-    var badgeText by remember(sc) { mutableStateOf((existing?.badge ?: index).toString()) }
-    var badgeColor by remember(sc) { mutableStateOf(existing?.badgeColor ?: IconFactory.badgeColors[0]) }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val bmp = uri?.let { vm.decodePicked(it) }
-        if (bmp != null) { picked = bmp; keepCustom = false }
-    }
-    val shownCustom = picked ?: if (keepCustom) existingCustom else null
-    val badgeNumber = if (badgeOn) badgeText.toIntOrNull() else null
-    val preview = remember(shownCustom, color, badgeNumber, badgeColor) {
-        IconFactory.render(sourceIcon, shownCustom, if (shownCustom != null) null else color, badgeNumber, badgeColor).asImageBitmap()
-    }
-    val bounce = remember { Animatable(1f) }
-    LaunchedEffect(preview) { bounce.snapTo(0.85f); bounce.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
+    val preview = remember(sc.source) { sourceIcon?.let { IconFactory.render(it, null, null, null, 0).asImageBitmap() } }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -618,9 +601,8 @@ fun EditorScreen(vm: MainViewModel, sc: Screen.Editor, snack: SnackbarHostState)
         ) {
             Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
                 Orbits(200.dp, null)
-                Image(preview, null, Modifier.size(104.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value })
+                preview?.let { Image(it, null, Modifier.size(104.dp)) }
             }
-            Text(s.livePreview, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(label, { label = it }, label = { Text(s.appName) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
@@ -635,48 +617,12 @@ fun EditorScreen(vm: MainViewModel, sc: Screen.Editor, snack: SnackbarHostState)
                     )
                 }
             }
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(s.icon, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(MaterialTheme.colorScheme.surfaceVariant, shownCustom == null && color == null, onClick = {
-                            color = null; picked = null; keepCustom = false
-                        }) { AppIcon(sc.source, 26.dp) }
-                        IconFactory.palette.forEach { c ->
-                            ColorDot(Color(c), shownCustom == null && color == c, onClick = { color = c; picked = null; keepCustom = false })
-                        }
-                    }
-                    OutlinedButton(onClick = { gallery.launch("image/*") }, shape = RoundedCornerShape(14.dp)) { Text(s.iconGallery) }
-                }
-            }
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.badge, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Switch(badgeOn, { badgeOn = it })
-                    }
-                    AnimatedVisibility(badgeOn) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                badgeText, { v -> badgeText = v.filter { it.isDigit() }.take(2) },
-                                label = { Text(s.badgeNumber) }, singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                            )
-                            Text(s.badgeColor, style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                IconFactory.badgeColors.forEach { c -> ColorDot(Color(c), badgeColor == c, onClick = { badgeColor = c }) }
-                            }
-                        }
-                    }
-                }
-            }
             GlowButton(if (existing == null) s.buildInstall else s.rebuildInstall, Modifier.fillMaxWidth()) {
                 vm.submit(
                     sc.source, sc.editId,
                     CloneDraft(
-                        label = label, pkg = pkg, color = color, custom = picked, keepCustom = keepCustom,
-                        badge = if (badgeOn) badgeText.toIntOrNull() ?: -1 else null, badgeColor = badgeColor,
+                        label = label, pkg = pkg, color = null, custom = null, keepCustom = false,
+                        badge = null, badgeColor = 0,
                     ),
                 )
             }

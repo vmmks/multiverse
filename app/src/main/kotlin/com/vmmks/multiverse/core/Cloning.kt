@@ -66,20 +66,15 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
 
     /** Identifies the settings an APK set was built with. */
     private fun settingsKey(rec: CloneRecord): String {
-        val custom = if (rec.customIcon) store.customIconFile(rec.id).lastModified() else 0L
-        return listOf(rec.clonePackage, rec.label, rec.color, custom, rec.badge, rec.badgeColor).joinToString("|")
+        return listOf(rec.clonePackage, rec.label).joinToString("|")
     }
 
     /** Builds the APK set for [rec]; returns the files, ready to install. They stay until installed. */
     fun build(rec: CloneRecord, onProgress: (Stage, Float) -> Unit): List<File> {
         val ai = Apps.info(ctx, rec.sourcePackage) ?: throw CloneException("source missing")
         val version = Apps.versionCode(ctx, rec.sourcePackage) ?: 0L
-        val custom = if (rec.customIcon) customBitmap(rec.id) else null
-        val png = if (custom == null && rec.color == null && rec.badge == null) {
-            null
-        } else {
-            IconFactory.toPng(IconFactory.render(Apps.icon(ctx, rec.sourcePackage), custom, rec.color, rec.badge, rec.badgeColor))
-        }
+        // Copies keep the original app's icon exactly as it is.
+        val png: ByteArray? = null
         val outDir = dir(rec)
         outDir.deleteRecursively()
         outDir.mkdirs()
