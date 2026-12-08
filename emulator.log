@@ -1,0 +1,42 @@
+	pkg: /data/local/tmp/multiverse.apk
+Success
+PASS com.vmmks.multiverse runs
+	pkg: /data/local/tmp/clone-mv.apk
+Success
+PASS com.vmmks.multiverse.mv1 runs
+	pkg: /data/local/tmp/v2ray.apk
+Failure [INSTALL_FAILED_OLDER_SDK]
+SKIP v2rayNG needs a newer Android
+	pkg: /data/local/tmp/multiverse-debug.apk
+Success
+	pkg: /data/local/tmp/multiverse-test.apk
+Success
+
+com.vmmks.multiverse.DeviceCloneTest:.
+
+Time: 2.204
+
+OK (1 test)
+
+
+total 11712
+-rw-r--r-- 1 runner runner 11984762 Dec  8 19:46 base.apk
+-rw-r--r-- 1 runner runner     4972 Dec  8 19:46 icon-render.png
+total 24
+drwxr-xr-x 2 runner runner 4096 Dec  8 19:46 .
+drwxr-xr-x 3 runner runner 4096 Dec  8 19:46 ..
+-rw-r--r-- 1 runner runner 4972 Jan  1  1980 ic0.png
+-rw-r--r-- 1 runner runner 4972 Jan  1  1980 ic1.png
+package: name='com.vmmks.multiverse.dev' versionCode='13' versionName='1.0.13' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+application-icon-160:'res/mv/ic0.png'
+application-icon-240:'res/mv/ic1.png'
+application-icon-320:'res/mv/ic1.png'
+application-icon-640:'res/mv/ic1.png'
+application: label='Device Clone' icon='res/mv/ic0.png'
+launchable-activity: name='com.vmmks.multiverse.MainActivity'  label='' icon=''
+Success
+PASS com.vmmks.multiverse.dev runs
+OK (1 test)
+
+
+com.vmmks.multiverse.dev drawable=android.graphics.drawable.BitmapDrawable 192x192 icon=0x7f050006 file=res/mv/ic0.png bytes=4972 decoded=192x192 cfg=ARGB_8888 alpha=true px=ffcecbf6com.vmmks.multiverse.mv1 drawable=android.graphics.drawable.BitmapDrawable 192x192 icon=0x7f050006 file=res/mv/ic0.png bytes=593 decoded=192x192 cfg=ARGB_8888 alpha=false px=ff1d9e75com.vmmks.multiverse drawable=android.graphics.drawable.VectorDrawable 48x48 icon=0x7f050006 file=res/drawable/ic_launcher.xml bytes=1404 decoded=nullxnull cfg=null alpha=null px=nullRESULT fail=0
