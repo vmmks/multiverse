@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# A newer push supersedes older runs, so an older build can never publish after a newer one.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -74,14 +79,6 @@ jobs:
           name: e2e
           path: e2e/
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Multiverse 1.0.${{ github.run_number }}
-          files: e2e/multiverse.apk
-          make_latest: true
-
       - name: Push logs
         if: always()
         env:
@@ -123,3 +120,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/push-logs.sh emulator-${{ matrix.api }} "${{ job.status }}"
+
+  # A release is published only after the emulator job has installed and launched
+  # Multiverse and its clones, so a broken build never becomes the latest release.
+  release:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e
+          path: e2e
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Multiverse 1.0.${{ github.run_number }}
+          files: e2e/multiverse.apk
+          make_latest: true
