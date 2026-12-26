@@ -11,26 +11,54 @@ object DexScanner {
     /** Dex format version, e.g. 35 for "035". */
     fun version(b: ByteArray): Int = (b[4] - '0'.code.toByte()) * 100 + (b[5] - '0'.code.toByte()) * 10 + (b[6] - '0'.code.toByte())
 
-    fun strings(b: ByteArray): List<String> {
-        val count = b.i32(0x38)
-        val off = b.i32(0x3C)
-        return List(count) { readString(b, b.i32(off + 4 * it)) }
+    fun stringCount(b: ByteArray): Int = b.i32(0x38)
+
+    fun stringOffset(b: ByteArray, index: Int): Int = b.i32(b.i32(0x3C) + 4 * index)
+
+    /** UTF-16 length prefix of the string_data item at [offset], without decoding it. */
+    fun stringLengthAt(b: ByteArray, offset: Int): Int {
+        var p = offset
+        var len = 0
+        var shift = 0
+        while (true) {
+            val x = b.u8(p++)
+            len = len or ((x and 0x7F) shl shift)
+            if (x and 0x80 == 0) break
+            shift += 7
+        }
+        return len
+    }
+
+    fun strings(b: ByteArray): List<String> = List(stringCount(b)) { readStringAt(b, stringOffset(b, it)) }
+
+    /**
+     * Applies [transform] to every string in the pool and collects the ones it renames.
+     * Only renamed strings are retained, so a dex with a hundred thousand strings costs
+     * one pass and almost no allocation.
+     */
+    fun mapStrings(b: ByteArray, transform: (String) -> String?): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (i in 0 until stringCount(b)) {
+            val s = readStringAt(b, stringOffset(b, i))
+            transform(s)?.let { out[s] = it }
+        }
+        return out
     }
 
     /** Dotted names of every class type referenced or defined, e.g. `com.a.B` and `com.a.B$C`. */
     fun classNames(b: ByteArray): Set<String> {
-        val strings = strings(b)
         val count = b.i32(0x40)
         val off = b.i32(0x44)
         val out = HashSet<String>(count * 2)
         for (i in 0 until count) {
-            val d = strings[b.i32(off + 4 * i)]
+            // Only the descriptor strings of type_ids are decoded, not the whole pool.
+            val d = readStringAt(b, stringOffset(b, b.i32(off + 4 * i)))
             if (d.length > 2 && d[0] == 'L' && d.last() == ';') out.add(d.substring(1, d.length - 1).replace('/', '.'))
         }
         return out
     }
 
-    private fun readString(b: ByteArray, start: Int): String {
+    fun readStringAt(b: ByteArray, start: Int): String {
         var p = start
         var len = 0
         var shift = 0
