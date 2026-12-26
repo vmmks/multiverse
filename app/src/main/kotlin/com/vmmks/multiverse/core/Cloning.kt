@@ -10,6 +10,7 @@ import mv.engine.CloneEngine
 import mv.engine.CloneException
 import mv.engine.CloneRequest
 import mv.engine.dex.Dexlib2StringPatcher
+import mv.engine.dex.FastDexStringPatcher
 import mv.engine.sign.KeyBackup
 import mv.engine.sign.SigningKey
 import org.json.JSONArray
@@ -70,7 +71,11 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
     }
 
     /** Builds the APK set for [rec]; returns the files, ready to install. They stay until installed. */
-    fun build(rec: CloneRecord, onProgress: (Stage, Float) -> Unit): List<File> {
+    fun build(
+        rec: CloneRecord,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Stage, Float) -> Unit,
+    ): List<File> {
         val ai = Apps.info(ctx, rec.sourcePackage) ?: throw CloneException("source missing")
         val version = Apps.versionCode(ctx, rec.sourcePackage) ?: 0L
         // Copies keep the original app's icon exactly as it is.
@@ -78,10 +83,19 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
         val outDir = dir(rec)
         outDir.deleteRecursively()
         outDir.mkdirs()
-        val engine = CloneEngine(Dexlib2StringPatcher(ctx.cacheDir))
+        val apks = Apps.apkFiles(ai)
+        // The build holds the unsigned and signed copy side by side; fail early with a
+        // clear message instead of filling the disk halfway through a large clone.
+        val needed = apks.sumOf { it.length() } * 2 + 32L * 1024 * 1024
+        val usable = outDir.usableSpace
+        if (usable in 1 until needed) {
+            throw CloneException("not enough free space (need about ${needed / (1024 * 1024)} MB)")
+        }
+        val engine = CloneEngine(FastDexStringPatcher(Dexlib2StringPatcher(ctx.cacheDir)))
         val res = engine.clone(
-            CloneRequest(Apps.apkFiles(ai), rec.clonePackage, rec.label, png, outDir),
+            CloneRequest(apks, rec.clonePackage, rec.label, png, outDir),
             KeyManager.get(ctx),
+            isCancelled,
         ) { stage, f ->
             onProgress(
                 when (stage) {

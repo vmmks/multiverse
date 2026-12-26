@@ -59,6 +59,7 @@ object Installer {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(pkg)
+        params.setSize(apks.sumOf { it.length() })
         var id = -1
         return try {
             id = pi.createSession(params)
