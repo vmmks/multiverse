@@ -462,6 +462,26 @@ fun BuildScreen(vm: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            var now by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(1000)
+                    now = System.currentTimeMillis()
+                }
+            }
+            val elapsedSec = (now - ses.startedAt) / 1000f
+            if (ses.progress > 0.03f && elapsedSec > 3f) {
+                val etaSec = (elapsedSec * (1f - ses.progress) / ses.progress).toInt()
+                Text(
+                    if (etaSec < 60) s.etaSeconds(etaSec.coerceAtLeast(1))
+                    else s.etaMinutes(((etaSec + 59) / 60).coerceAtLeast(1)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { vm.cancelBuild() }, enabled = !vm.cancelling) {
+                Text(if (vm.cancelling) s.cancelling else s.cancelBuild)
+            }
         }
         ses.error?.let { err ->
             Text(err, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)

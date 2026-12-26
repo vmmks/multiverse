@@ -93,6 +93,11 @@ class Strings(
     val percent: (Int) -> String,
     val ready: String,
     val tapToReturn: String,
+    val cancelBuild: String,
+    val cancelling: String,
+    val buildCancelled: String,
+    val etaSeconds: (Int) -> String,
+    val etaMinutes: (Int) -> String,
 )
 
 private fun fa(n: Int): String = n.toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
@@ -190,6 +195,11 @@ val Persian = Strings(
     percent = { "٪${fa(it)}" },
     ready = "آماده‌ی نصب",
     tapToReturn = "برای دیدن، بزن",
+    cancelBuild = "لغو ساخت",
+    cancelling = "در حال لغو…",
+    buildCancelled = "ساخت نسخه لغو شد.",
+    etaSeconds = { "حدود ${fa(it)} ثانیه مانده" },
+    etaMinutes = { "حدود ${fa(it)} دقیقه مانده" },
 )
 
 val English = Strings(
@@ -285,6 +295,11 @@ val English = Strings(
     percent = { "$it%" },
     ready = "Ready",
     tapToReturn = "Tap to view",
+    cancelBuild = "Cancel build",
+    cancelling = "Cancelling…",
+    buildCancelled = "Build cancelled.",
+    etaSeconds = { "About $it sec left" },
+    etaMinutes = { "About $it min left" },
 )
 
 fun stringsFor(lang: String): Strings = if (lang == "fa") Persian else English
