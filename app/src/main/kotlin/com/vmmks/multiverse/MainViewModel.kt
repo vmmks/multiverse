@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vmmks.multiverse.core.AppEntry
 import com.vmmks.multiverse.core.Apps
+import com.vmmks.multiverse.core.BuildService
 import com.vmmks.multiverse.core.CloneRunner
 import com.vmmks.multiverse.core.Installer
 import com.vmmks.multiverse.core.KeyManager
@@ -28,6 +29,7 @@ import mv.engine.PackageRule
 import mv.engine.sign.KeyBackup
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface Screen {
     data object Home : Screen
@@ -60,6 +62,7 @@ data class BuildSession(
     val ready: Map<String, List<File>> = emptyMap(),
     val error: String? = null,
     val finished: Boolean = false,
+    val startedAt: Long = System.currentTimeMillis(),
 )
 
 /** One request to open the phone's installer; [nonce] makes repeated presses distinct. */
@@ -93,6 +96,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var session by mutableStateOf<BuildSession?>(null)
         private set
+    var cancelling by mutableStateOf(false)
+        private set
+    private val cancelFlag = AtomicBoolean(false)
     var installRequest by mutableStateOf<InstallRequest?>(null)
         private set
 
@@ -206,39 +212,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Builds the copies on the build screen; afterwards each one gets an install button. */
     fun startBuild(recs: List<CloneRecord>) {
         if (building || recs.isEmpty()) return
+        cancelFlag.set(false)
+        cancelling = false
         session = BuildSession(recs)
         screen = Screen.Build
+        BuildService.start(ctx, recs.first().label)
         viewModelScope.launch {
-            val n = recs.size
-            for ((i, rec) in recs.withIndex()) {
-                session = session?.copy(index = i)
-                if (Apps.versionCode(ctx, rec.sourcePackage) == null) {
-                    session = session?.copy(error = s.sourceMissing, finished = true)
-                    return@launch
-                }
-                var last = -1f
-                val files = try {
-                    withContext(Dispatchers.IO) {
-                        runner.build(rec) { st, f ->
-                            val overall = (i + f) / n
-                            if (overall - last >= 0.004f || f >= 1f) {
-                                last = overall
-                                session = session?.copy(stage = st, progress = overall)
+            try {
+                val n = recs.size
+                for ((i, rec) in recs.withIndex()) {
+                    session = session?.copy(index = i)
+                    if (Apps.versionCode(ctx, rec.sourcePackage) == null) {
+                        session = session?.copy(error = s.sourceMissing, finished = true)
+                        return@launch
+                    }
+                    var last = -1f
+                    var lastPercent = -1
+                    val files = try {
+                        withContext(Dispatchers.IO) {
+                            runner.build(rec, { cancelFlag.get() }) { st, f ->
+                                val overall = (i + f) / n
+                                if (overall - last >= 0.004f || f >= 1f) {
+                                    last = overall
+                                    session = session?.copy(stage = st, progress = overall)
+                                    val percent = (overall * 100).toInt()
+                                    if (percent != lastPercent) {
+                                        lastPercent = percent
+                                        BuildService.update(rec.label, percent)
+                                    }
+                                }
                             }
                         }
+                    } catch (e: Throwable) {
+                        session = if (cancelFlag.get()) {
+                            session?.copy(error = s.buildCancelled, finished = true)
+                        } else {
+                            session?.copy(error = s.buildFailed(e.message ?: e.javaClass.simpleName), finished = true)
+                        }
+                        refresh()
+                        return@launch
                     }
-                } catch (e: Throwable) {
-                    session = session?.copy(error = s.buildFailed(e.message ?: e.javaClass.simpleName), finished = true)
-                    refresh()
-                    return@launch
+                    withContext(Dispatchers.IO) { store.upsert(rec) }
+                    val cur = session ?: return@launch
+                    session = cur.copy(ready = cur.ready + (rec.id to files), progress = (i + 1f) / n)
                 }
-                withContext(Dispatchers.IO) { store.upsert(rec) }
-                val cur = session ?: return@launch
-                session = cur.copy(ready = cur.ready + (rec.id to files), progress = (i + 1f) / n)
+                session = session?.copy(finished = true, progress = 1f)
+                refresh()
+            } finally {
+                cancelling = false
+                BuildService.stop(ctx)
             }
-            session = session?.copy(finished = true, progress = 1f)
-            refresh()
         }
+    }
+
+    /** Asks the running build to stop; the engine checks between entries and stages. */
+    fun cancelBuild() {
+        if (!building) return
+        cancelling = true
+        cancelFlag.set(true)
     }
 
     fun retryBuild() {
