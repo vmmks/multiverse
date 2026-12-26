@@ -33,7 +33,9 @@ class ZipWriter(file: File) : Closeable {
 
     fun addDeflated(name: String, data: ByteArray) {
         val crc = CRC32().apply { update(data) }.value.toInt()
-        val def = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+        // Patched entries (dex, arsc, xml) are large and already mostly incompressible;
+        // best-speed keeps the clone fast at a negligible size cost.
+        val def = Deflater(Deflater.BEST_SPEED, true)
         def.setInput(data)
         def.finish()
         val comp = java.io.ByteArrayOutputStream(data.size / 2 + 64)

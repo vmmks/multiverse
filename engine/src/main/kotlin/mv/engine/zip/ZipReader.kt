@@ -8,7 +8,7 @@ import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
 
 /** Minimal zip reader that exposes raw (still compressed) entry data for fast copying. */
-class ZipReader(file: File) : Closeable {
+class ZipReader(private val file: File, sharedEntries: List<Entry>? = null) : Closeable {
     class Entry(
         val name: String,
         val flags: Int,
@@ -26,7 +26,17 @@ class ZipReader(file: File) : Closeable {
     private val raf = RandomAccessFile(file, "r")
     val entries: List<Entry>
 
+    /**
+     * Another reader over the same file with its own file handle, sharing the parsed
+     * central directory. A single reader is not thread-safe (shared seek position);
+     * parallel entry patching forks one reader per task.
+     */
+    fun fork(): ZipReader = ZipReader(file, entries)
+
     init {
+        if (sharedEntries != null) {
+            entries = sharedEntries
+        } else {
         val len = raf.length()
         val tailLen = minOf(len, 65_557L).toInt()
         val tail = ByteArray(tailLen)
@@ -65,6 +75,7 @@ class ZipReader(file: File) : Closeable {
             p += 46 + nameLen + extraLen + commentLen
         }
         entries = list
+        }
     }
 
     fun find(name: String): Entry? = entries.firstOrNull { it.name == name }
@@ -81,7 +92,7 @@ class ZipReader(file: File) : Closeable {
     fun copyRaw(e: Entry, out: (ByteArray, Int, Int) -> Unit) {
         var pos = dataOffset(e)
         var left = e.compressedSize
-        val buf = ByteArray(64 * 1024)
+        val buf = ByteArray(256 * 1024)
         while (left > 0) {
             val n = minOf(left, buf.size.toLong()).toInt()
             raf.seek(pos)
@@ -100,7 +111,21 @@ class ZipReader(file: File) : Closeable {
         }
     }
 
-    fun read(e: Entry): ByteArray = open(e).use { it.readBytes() }
+    fun read(e: Entry): ByteArray {
+        if (e.size in 0..Int.MAX_VALUE.toLong()) {
+            val out = ByteArray(e.size.toInt())
+            open(e).use { input ->
+                var p = 0
+                while (p < out.size) {
+                    val n = input.read(out, p, out.size - p)
+                    if (n < 0) break
+                    p += n
+                }
+                if (p == out.size) return out
+            }
+        }
+        return open(e).use { it.readBytes() }
+    }
 
     override fun close() = raf.close()
 
