@@ -29,12 +29,14 @@ The project has two modules:
 
 Renaming a handful of package strings must not mean rewriting the whole app:
 
-- **Fast dex patching** — replacement `string_data` items are appended to the dex and the
-  affected `string_ids` are redirected, then the header signature/checksum are refreshed.
-  Code and every other section stay byte-for-byte identical. Dexes that fail the structural
-  checks fall back to a full dexlib2 rewrite.
+- **String-pool dex patching** — each dex's string pool is decoded, renamed, re-sorted and
+  rebuilt with every string-index reference remapped (tables, const-string instructions,
+  debug info, annotations, encoded arrays), keeping the pool sorted and the map list exact
+  as ART's verifier requires. Code and class data stay byte-for-byte identical; anything
+  the fast path does not fully understand falls back to a full dexlib2 rewrite.
 - **Parallel entry patching** — dex/resources/XML entries are patched across CPU cores in
-  bounded windows; the output zip is written sequentially in the original entry order.
+  bounded windows (at most two memory-heavy dex rewrites at once); the output zip is written
+  sequentially in the original entry order.
 - **Fast paths** — binary XML files that do not literally contain the old package name in
   either string-pool encoding are copied raw, as are dexes with nothing to rename.
 - **Cost-weighted progress** — the percentage tracks estimated patching cost, with a live
