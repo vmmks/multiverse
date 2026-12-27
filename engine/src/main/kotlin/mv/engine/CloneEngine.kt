@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.Semaphore
 
 class CloneRequest(
     /** Base APK first, then any split APKs. */
@@ -44,6 +45,13 @@ class CloneEngine(
     private val dexPatcher: DexStringPatcher,
     private val threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 6),
 ) {
+    /**
+     * Dex rewriting is the memory-heavy step (a full object model per dex), so at most two
+     * dexes are rewritten at once even when more patching threads are available; everything
+     * else (XML, resources, scanning) uses the full pool.
+     */
+    private val dexGate = Semaphore(2)
+
     enum class Stage { READING, PATCHING, SIGNING }
 
     fun interface Progress {
@@ -255,7 +263,17 @@ class CloneEngine(
                     val dex = fork.read(e)
                     if (!DexScanner.isDex(dex)) return null
                     val map = DexScanner.mapStrings(dex) { ctx.rule.map(it) }
-                    if (map.isEmpty()) null else Patched(dexPatcher.patch(dex, map), stored = e.method == 0)
+                    if (map.isEmpty()) {
+                        null
+                    } else {
+                        dexGate.acquire()
+                        try {
+                            checkCancelled(ctx.isCancelled)
+                            Patched(dexPatcher.patch(dex, map), stored = e.method == 0)
+                        } finally {
+                            dexGate.release()
+                        }
+                    }
                 }
                 else -> { // res/*.xml
                     val b = fork.read(e)
