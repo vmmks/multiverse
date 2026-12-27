@@ -13,9 +13,10 @@ import java.util.zip.Adler32
  * rename a handful of package strings; on a large modern app that is minutes of phone CPU
  * per dex and was the whole reason cloning big apps crawled. Instead, this patcher appends
  * the replacement string_data items at the end of the dex, points the affected string_ids
- * at them, and refreshes the header (file size, data size, map list string_data count,
- * SHA-1 signature, Adler-32 checksum). Everything else — code, class definitions, every
- * other section — stays byte-for-byte identical, so the work is O(strings), not O(code).
+ * at them, and refreshes the header (file size, data size, SHA-1 signature, Adler-32
+ * checksum; the map list keeps describing the original sections). Everything else — code,
+ * class definitions, every other section — stays byte-for-byte identical, so the work is
+ * O(strings), not O(code).
  *
  * The renamed strings are package names and authorities (see PackageRule): they are not
  * type descriptors, field/method names or proto shorties, so no other table's ordering or
@@ -78,15 +79,10 @@ class FastDexStringPatcher(private val fallback: DexStringPatcher) : DexStringPa
         }
         out.put32(FILE_SIZE, out.size)
         if (dataOff > 0) out.put32(DATA_SIZE, out.size - dataOff)
-        if (mapOff != 0) {
-            val items = out.i32(mapOff)
-            if (items < 0 || mapOff.toLong() + 4 + 12L * items > dex.size) return null
-            for (i in 0 until items) {
-                val e = mapOff + 4 + 12 * i
-                val type = out[e].toInt() and 0xFF or ((out[e + 1].toInt() and 0xFF) shl 8)
-                if (type == MAP_STRING_DATA) out.put32(e + 4, out.i32(e + 4) + newOffsets.size)
-            }
-        }
+        // The map list is deliberately left untouched: its string_data entry describes the
+        // original contiguous section, and ART's verifier walks that section by count.
+        // Counting the appended items there makes it parse past the section into whatever
+        // follows ("Illegal continuation byte in string data" on API 34).
 
         // Header signature (SHA-1 over everything from offset 32) then checksum
         // (Adler-32 over everything from offset 12, signature included).
@@ -141,6 +137,5 @@ class FastDexStringPatcher(private val fallback: DexStringPatcher) : DexStringPa
         const val STRING_IDS_OFF = 0x3C
         const val DATA_SIZE = 0x68
         const val DATA_OFF = 0x6C
-        const val MAP_STRING_DATA = 0x2002
     }
 }
