@@ -3,7 +3,7 @@ package mv.engine.cli
 import mv.engine.CloneEngine
 import mv.engine.CloneRequest
 import mv.engine.dex.Dexlib2StringPatcher
-import mv.engine.dex.FastDexStringPatcher
+import mv.engine.dex.DexStringPoolPatcher
 import mv.engine.sign.KeyBackup
 import mv.engine.sign.SigningKey
 import java.io.File
@@ -40,7 +40,7 @@ fun main(args: Array<String>) {
     } ?: SigningKey.generate()
     out.mkdirs()
     val started = System.currentTimeMillis()
-    val res = CloneEngine(FastDexStringPatcher(Dexlib2StringPatcher(out))).clone(CloneRequest(apks, pkg, label, icon, out), key) { stage, f ->
+    val res = CloneEngine(DexStringPoolPatcher(Dexlib2StringPatcher(out))).clone(CloneRequest(apks, pkg, label, icon, out), key) { stage, f ->
         val pct = (f * 100).toInt()
         if (pct % 10 == 0) println("$stage $pct%")
     }
