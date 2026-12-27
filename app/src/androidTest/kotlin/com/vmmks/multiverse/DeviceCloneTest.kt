@@ -8,7 +8,7 @@ import com.vmmks.multiverse.core.KeyManager
 import mv.engine.CloneEngine
 import mv.engine.CloneRequest
 import mv.engine.dex.Dexlib2StringPatcher
-import mv.engine.dex.FastDexStringPatcher
+import mv.engine.dex.DexStringPoolPatcher
 import mv.engine.sign.KeyBackup
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
@@ -29,7 +29,7 @@ class DeviceCloneTest {
         val out = File(ctx.filesDir, "device-clone").apply { deleteRecursively(); mkdirs() }
         val icon = IconFactory.render(Apps.icon(ctx, src), null, IconFactory.palette[1], 3, IconFactory.badgeColors[0])
         File(out, "icon-render.png").writeBytes(IconFactory.toPng(icon))
-        val res = CloneEngine(FastDexStringPatcher(Dexlib2StringPatcher(ctx.cacheDir))).clone(
+        val res = CloneEngine(DexStringPoolPatcher(Dexlib2StringPatcher(ctx.cacheDir))).clone(
             CloneRequest(Apps.apkFiles(ai!!), "$src.dev", "Device Clone", IconFactory.toPng(icon), out),
             KeyManager.get(ctx),
         )
