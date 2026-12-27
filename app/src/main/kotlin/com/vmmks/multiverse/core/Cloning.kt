@@ -10,7 +10,7 @@ import mv.engine.CloneEngine
 import mv.engine.CloneException
 import mv.engine.CloneRequest
 import mv.engine.dex.Dexlib2StringPatcher
-import mv.engine.dex.FastDexStringPatcher
+import mv.engine.dex.DexStringPoolPatcher
 import mv.engine.sign.KeyBackup
 import mv.engine.sign.SigningKey
 import org.json.JSONArray
@@ -91,7 +91,7 @@ class CloneRunner(private val ctx: Context, private val store: Store) {
         if (usable in 1 until needed) {
             throw CloneException("not enough free space (need about ${needed / (1024 * 1024)} MB)")
         }
-        val engine = CloneEngine(FastDexStringPatcher(Dexlib2StringPatcher(ctx.cacheDir)))
+        val engine = CloneEngine(DexStringPoolPatcher(Dexlib2StringPatcher(ctx.cacheDir)))
         val res = engine.clone(
             CloneRequest(apks, rec.clonePackage, rec.label, png, outDir),
             KeyManager.get(ctx),
